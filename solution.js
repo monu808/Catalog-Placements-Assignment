@@ -1,139 +1,80 @@
 const fs = require('fs');
 
-/**
- * Converts a value from any base to decimal
- * @param {string} value - The value to convert
- * @param {string} base - The base of the value
- * @returns {number} The decimal value
- */
-function convertToDecimal(value, base) {
-    const baseNum = parseInt(base);
-    let result = 0;
-    
-    for (let i = 0; i < value.length; i++) {
-        const digit = value[i];
-        let digitValue;
-        
-        // Handle alphanumeric digits (for bases > 10)
+function baseToDecimal(val, base) {
+    let num = 0;
+    let b = parseInt(base);
+    for (let i = 0; i < val.length; i++) {
+        let digit = val[i];
         if (digit >= '0' && digit <= '9') {
-            digitValue = parseInt(digit);
+            num = num * b + parseInt(digit);
         } else {
-            digitValue = digit.toLowerCase().charCodeAt(0) - 'a'.charCodeAt(0) + 10;
+            num = num * b + (digit.charCodeAt(0) - 'a'.charCodeAt(0) + 10);
         }
-        
-        result = result * baseNum + digitValue;
     }
-    
-    return result;
+    return num;
 }
 
-/**
- * Performs Lagrange interpolation to find the secret (constant term)
- * @param {Array} points - Array of [x, y] coordinate pairs
- * @param {number} k - Minimum number of points needed
- * @returns {number} The secret (y-intercept when x = 0)
- */
-function lagrangeInterpolation(points, k) {
-    // We only need k points for a polynomial of degree k-1
-    const selectedPoints = points.slice(0, k);
-    
-    // Calculate the y-intercept (secret) using Lagrange interpolation
+function calculateSecret(points) {
+    // Using first k points for interpolation
     let secret = 0;
+    let k = points.length;
     
-    for (let i = 0; i < selectedPoints.length; i++) {
-        const [xi, yi] = selectedPoints[i];
+    // Lagrange interpolation at x=0
+    for (let i = 0; i < k; i++) {
+        let x_i = points[i][0];
+        let y_i = points[i][1];
         
-        // Calculate the Lagrange basis polynomial Li(0)
-        let li = 1;
-        for (let j = 0; j < selectedPoints.length; j++) {
-            if (i !== j) {
-                const [xj] = selectedPoints[j];
-                li *= (0 - xj) / (xi - xj);
+        let term = y_i;
+        for (let j = 0; j < k; j++) {
+            if (i != j) {
+                let x_j = points[j][0];
+                term = term * (0 - x_j) / (x_i - x_j);
             }
         }
-        
-        secret += yi * li;
+        secret += term;
     }
     
     return Math.round(secret);
 }
 
-/**
- * Reads and processes the test case JSON file
- * @param {string} filename - The JSON file to read
- * @returns {Object} Processed data with decoded points
- */
-function processTestCase(filename) {
-    try {
-        const data = JSON.parse(fs.readFileSync(filename, 'utf8'));
-        const { n, k } = data.keys;
-        
-        console.log(`Processing ${filename}:`);
-        console.log(`n = ${n}, k = ${k}`);
-        
-        const points = [];
-        
-        // Process each root
-        for (let i = 1; i <= n; i++) {
-            if (data[i]) {
-                const { base, value } = data[i];
-                const x = i;
-                const y = convertToDecimal(value, base);
-                
-                points.push([x, y]);
-                console.log(`Point ${i}: x = ${x}, y = ${y} (decoded from "${value}" in base ${base})`);
-            }
+function processFile(filename) {
+    let content = fs.readFileSync(filename, 'utf8');
+    let data = JSON.parse(content);
+    
+    let n = data.keys.n;
+    let k = data.keys.k;
+    
+    console.log(`File: ${filename}`);
+    console.log(`n=${n}, k=${k}`);
+    
+    let points = [];
+    
+    // Get all points
+    for (let i = 1; i <= n; i++) {
+        if (data[i]) {
+            let x = i;
+            let y = baseToDecimal(data[i].value, data[i].base);
+            points.push([x, y]);
         }
-        
-        // Find the secret using Lagrange interpolation
-        const secret = lagrangeInterpolation(points, k);
-        
-        console.log(`\nSecret (constant term): ${secret}`);
-        console.log('-------------------\n');
-        
-        return {
-            testCase: filename,
-            n,
-            k,
-            points,
-            secret
-        };
-    } catch (error) {
-        console.error(`Error processing ${filename}:`, error.message);
-        return null;
     }
+    
+    // Use only first k points
+    let selectedPoints = points.slice(0, k);
+    console.log('Points used:');
+    selectedPoints.forEach(p => console.log(`(${p[0]}, ${p[1]})`));
+    
+    let secret = calculateSecret(selectedPoints);
+    console.log(`Secret = ${secret}\n`);
+    
+    return secret;
 }
 
-/**
- * Main function to solve both test cases
- */
-function main() {
-    console.log('=== Catalog Placements Assignment - Shamir\'s Secret Sharing ===\n');
-    
-    const results = [];
-    
-    // Process test case 1
-    const result1 = processTestCase('testcase1.json');
-    if (result1) results.push(result1);
-    
-    // Process test case 2
-    const result2 = processTestCase('testcase2.json');
-    if (result2) results.push(result2);
-    
-    // Summary
-    console.log('=== SUMMARY ===');
-    results.forEach((result, index) => {
-        console.log(`Test Case ${index + 1} (${result.testCase}): Secret = ${result.secret}`);
-    });
-}
+// Main execution
+console.log('Shamir Secret Sharing Solution\n');
 
-// Run the solution
-if (require.main === module) {
-    main();
-}
+let result1 = processFile('testcase1.json');
+let result2 = processFile('testcase2.json');
 
-module.exports = {
-    convertToDecimal,
-    lagrangeInterpolation,
-    processTestCase
-};
+console.log('Final Results:');
+console.log(`Test 1: ${result1}`);
+console.log(`Test 2: ${result2}`);
